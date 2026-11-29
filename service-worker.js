@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ggp-form-mandor-md2-v2';
+const CACHE_NAME = 'ggp-form-mandor-md2-v3';
 const ASSETS = [
   './',
   './index.html',
