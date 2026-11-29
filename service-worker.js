@@ -1,12 +1,10 @@
-const CACHE_NAME = 'ggp-form-mandor-md2-v3';
+const CACHE_NAME = 'ggp-form-mandor-md2-v5';
 const ASSETS = [
   './',
   './index.html',
   './distribusi.html',
   './destructive.html',
-  './manifest.json',
-  './icon-192.png',
-  './icon-512.png'
+  './manifest.json'
 ];
 
 self.addEventListener('install', event => {
@@ -27,16 +25,42 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
+
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    fetch(event.request)
-      .then(networkRes => {
-        const clone = networkRes.clone();
-        caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
-        return networkRes;
+  // 1. Jika membuka halaman (dari ikon shortcut, klik menu, atau refresh)
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      caches.match(event.request, { ignoreSearch: true }).then(cachedPage => {
+        if (cachedPage) {
+          // Ambil dari cache instan (0 detik, anti-dino), sambil update di belakang layar jika ada sinyal
+          fetch(event.request)
+            .then(networkRes => {
+              if (networkRes && networkRes.ok) {
+                caches.open(CACHE_NAME).then(cache => cache.put(event.request, networkRes));
+              }
+            })
+            .catch(() => {});
+          return cachedPage;
+        }
+        // Jika belum ada di cache, coba jaringan atau arahkan ke index.html di cache
+        return fetch(event.request).catch(() => caches.match('./index.html'));
       })
-      .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  // 2. Untuk file pendukung lainnya (manifest, ikon, dll.)
+  event.respondWith(
+    caches.match(event.request, { ignoreSearch: true }).then(cachedRes => {
+      return cachedRes || fetch(event.request).then(networkRes => {
+        if (networkRes && networkRes.ok) {
+          const clone = networkRes.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+        }
+        return networkRes;
+      });
+    })
   );
 });
