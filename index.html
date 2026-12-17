@@ -23,7 +23,7 @@
       --shadow-card: 0 10px 24px rgba(15, 23, 42, 0.06);
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
       font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
@@ -230,7 +230,8 @@
     .card-distribusi::before { background: linear-gradient(90deg, #16a34a, #4ade80); }
     .card-destructive::before { background: linear-gradient(90deg, #d97706, #fbbf24); }
     .card-bonggol::before { background: linear-gradient(90deg, #65a30d, #a3e635); }
-
+    .card-tanah::before { background: linear-gradient(90deg, #0284c7, #38bdf8); }
+    
     .menu-card:hover {
       border-color: var(--ggp-accent);
       background: #f0fdf4;
@@ -415,7 +416,7 @@
             onerror="handleAssetFallback(this, ['logo.jpg', 'logo.png', 'icon-192.png'], () => { this.classList.remove('loaded'); document.getElementById('brandLogoFallback').classList.remove('hidden-icon'); });">
           <span id="brandLogoFallback" class="brand-logo-fallback">🍍</span>
         </div>
-        <div class="badge-dept">PLANTATION GROUP 1</div>
+        <div class="badge-dept">RESEARCH AND DEVELOPMENT DEPARTMENT</div>
         <h1>PT. GREAT GIANT PINEAPPLE</h1>
         <p>Aplikasi Input Lapangan Mandor (Mode Offline &amp; Auto-Sync)</p>
       </div>
@@ -469,6 +470,20 @@
           <p>Input potensi bonggol &amp; bross per plot. Otomatis simpan draft saat mengetik.</p>
           <span id="tagDraftBonggol" class="draft-tag hidden">Ada Draft Belum Dikirim</span>
         </a>
+
+        <a href="profil-tanah.html" class="menu-card card-tanah">
+          <div class="icon-box icon-green">
+            <img
+              class="menu-icon-img"
+              alt="Ikon Form Profil Tanah"
+              onload="this.classList.add('loaded'); this.nextElementSibling.classList.add('hidden-icon');"
+              onerror="handleAssetFallback(this, ['menu-profil-tanah.png', 'menu-profil-tanah.jpg'], () => { this.classList.remove('loaded'); this.nextElementSibling.classList.remove('hidden-icon'); });">
+            <span class="menu-icon-fallback">🪨</span>
+          </div>
+          <h2>Form Profil Tanah</h2>
+          <p>Input pengamatan kedalaman lapisan tanah &amp; foto dokumentasi. Otomatis simpan draft.</p>
+          <span id="tagDraftTanah" class="draft-tag hidden">Ada Draft Belum Dikirim</span>
+        </a>
       </div>
 
       <div id="queueSection" class="queue-box hidden">
@@ -496,6 +511,7 @@
       'ggp_md2_draft_potensi_bonggol_v2',
       'ggp_md2_draft_potensi_bonggol_v1'
     ];
+    const DRAFT_TANAH_KEY = 'ggp_md2_draft_profil_tanah_v1';
     let isSyncing = false;
 
     function handleAssetFallback(imgEl, candidates, onExhausted) {
@@ -542,7 +558,8 @@
       const menuConfigs = [
         { selector: '.card-distribusi .menu-icon-img', files: ['menu-distribusi.png', 'menu-distribusi.jpg'] },
         { selector: '.card-destructive .menu-icon-img', files: ['menu-destructive.png', 'menu-destructive.jpg'] },
-        { selector: '.card-bonggol .menu-icon-img', files: ['menu-bonggol.png', 'menu-bonggol.jpg'] }
+        { selector: '.card-bonggol .menu-icon-img', files: ['menu-bonggol.png', 'menu-bonggol.jpg'] },
+        { selector: '.card-tanah .menu-icon-img', files: ['menu-profil-tanah.png', 'menu-profil-tanah.jpg'] }
       ];
 
       menuConfigs.forEach(cfg => {
@@ -574,6 +591,71 @@
       localStorage.setItem(QUEUE_KEY, JSON.stringify(list));
     }
 
+    const INDEX_TANAH_IDB_NAME = 'ggp_md2_tanah_db_v1';
+    const INDEX_TANAH_IDB_STORE = 'antrean_tanah';
+
+    function openIndexTanahIdb() {
+      return new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) return reject(new Error('No IDB'));
+        const req = indexedDB.open(INDEX_TANAH_IDB_NAME, 1);
+        req.onupgradeneeded = function(ev) {
+          const db = ev.target.result;
+          if (!db.objectStoreNames.contains(INDEX_TANAH_IDB_STORE)) {
+            db.createObjectStore(INDEX_TANAH_IDB_STORE, { keyPath: 'queueId' });
+          }
+        };
+        req.onsuccess = function(ev) { resolve(ev.target.result); };
+        req.onerror = function(ev) { reject(ev.target.error); };
+      });
+    }
+
+    async function getIndexTanahIdbItems() {
+      try {
+        const db = await openIndexTanahIdb();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(INDEX_TANAH_IDB_STORE, 'readonly');
+          const req = tx.objectStore(INDEX_TANAH_IDB_STORE).getAll();
+          req.onsuccess = function() { resolve(Array.isArray(req.result) ? req.result : []); };
+          req.onerror = function(ev) { reject(ev.target.error); };
+        });
+      } catch (e) {
+        return [];
+      }
+    }
+
+    async function deleteIndexTanahIdbItem(queueId) {
+      const db = await openIndexTanahIdb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(INDEX_TANAH_IDB_STORE, 'readwrite');
+        tx.objectStore(INDEX_TANAH_IDB_STORE).delete(queueId);
+        tx.oncomplete = function() { resolve(true); };
+        tx.onerror = function(ev) { reject(ev.target.error); };
+      });
+    }
+
+    async function flushIndexTanahIdb() {
+      if (!navigator.onLine) return;
+      const items = await getIndexTanahIdbItems();
+      for (const item of items) {
+        const response = await fetch(GAS_WEB_APP_URL, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            formType: 'profil_tanah',
+            payload: item.payload
+          })
+        });
+        const rawText = await response.text();
+        const resJson = JSON.parse(rawText);
+        if (resJson && resJson.success) {
+          await deleteIndexTanahIdbItem(item.queueId);
+        } else {
+          break;
+        }
+      }
+    }
+    
     function hasBonggolDraftData() {
       return DRAFT_BONGGOL_KEYS.some(key => {
         const raw = localStorage.getItem(key);
@@ -619,13 +701,33 @@
       });
     }
 
+    function hasTanahDraftData() {
+      const raw = localStorage.getItem(DRAFT_TANAH_KEY);
+      if (!raw) return false;
+      try {
+        const d = JSON.parse(raw);
+        if (!d || typeof d !== 'object') return false;
+        if ((d.lokasi || '').trim() || (d.percobaan || '').trim()) return true;
+        return Array.isArray(d.groups) && d.groups.some(g =>
+          (g.plot || '').trim() ||
+          (g.galian || '').trim() ||
+          Boolean(g.foto && g.foto.dataUrl) ||
+          (Array.isArray(g.layers) && g.layers.some(l => (l.kedalaman || '').toString().trim() || (l.keterangan || '').trim()))
+        );
+      } catch (e) {
+        return false;
+      }
+    }
+
     function checkDraftBadges() {
       const d1 = localStorage.getItem(DRAFT_DIST_KEY);
       const d2 = localStorage.getItem(DRAFT_DEST_KEY);
       const d3 = hasBonggolDraftData();
+      const d4 = hasTanahDraftData();
       document.getElementById('tagDraftDist').classList.toggle('hidden', !d1);
       document.getElementById('tagDraftDest').classList.toggle('hidden', !d2);
       document.getElementById('tagDraftBonggol').classList.toggle('hidden', !d3);
+      document.getElementById('tagDraftTanah').classList.toggle('hidden', !d4);
     }
 
     function renderStatusAndQueue() {
@@ -662,7 +764,9 @@
         listEl.innerHTML = queue.map((item, idx) => {
           const label = item.formType === 'destructive'
             ? 'Destructive Panen'
-            : (item.formType === 'potensi_bonggol' ? 'Potensi Bonggol' : 'Distribusi MD2');
+            : (item.formType === 'potensi_bonggol'
+              ? 'Potensi Bonggol'
+              : (item.formType === 'profil_tanah' ? 'Profil Tanah' : 'Distribusi MD2'));
           const lok = (item.payload && item.payload.lokasi) || '-';
           const tgl = (item.payload && item.payload.tglPengamatan) || '-';
           return `<div class="queue-item">
@@ -676,7 +780,8 @@
     async function syncQueueNow() {
       if (isSyncing || !navigator.onLine) return;
       let queue = getQueue();
-      if (queue.length === 0) return;
+      const idbItems = await getIndexTanahIdbItems();
+      if (queue.length === 0 && idbItems.length === 0) return;
 
       isSyncing = true;
       renderStatusAndQueue();
@@ -719,6 +824,14 @@
           const txt = document.getElementById('netStatusText');
           if (txt) txt.textContent = 'Gagal terhubung ke server (cek URL / koneksi / CORS)';
           break;
+        }
+      }
+
+  if (navigator.onLine) {
+        try {
+          await flushIndexTanahIdb();
+        } catch (idbErr) {
+          console.error('Gagal kirim antrean IndexedDB profil tanah:', idbErr);
         }
       }
 
